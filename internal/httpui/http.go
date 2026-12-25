@@ -19,7 +19,14 @@ import (
 //go:embed static
 var assets embed.FS
 
-func Handler(store *lab.Store, temporary bool) http.Handler {
+type Store interface {
+	Head() int
+	Append(int, lab.Batch) (int, error)
+	View(int, *lab.Batch) (lab.View, error)
+	Trace(int, string, string) (lab.Trace, error)
+}
+
+func Handler(store Store, temporary bool) http.Handler {
 	m := http.NewServeMux()
 	files, _ := fs.Sub(assets, "static")
 	m.Handle("GET /", http.FileServerFS(files))

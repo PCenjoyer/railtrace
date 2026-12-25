@@ -75,10 +75,16 @@ type item struct {
 	rev   Revision
 }
 
+// Journal exposes verified batches and acknowledges durable appends.
+type Journal interface {
+	Records() []journal.Record
+	Append(json.RawMessage) (journal.Record, error)
+}
+
 // Store publishes immutable batches only after the backing log acknowledges a write.
 type Store struct {
 	mu    sync.RWMutex
-	log   *journal.Log
+	log   Journal
 	items []item
 	count int
 	gross int64
@@ -144,7 +150,7 @@ func uniqueKeys(d *json.Decoder) error {
 	return err
 }
 
-func New(log *journal.Log) (*Store, error) {
+func New(log Journal) (*Store, error) {
 	s := &Store{log: log}
 	for _, r := range log.Records() {
 		b, err := Decode(bytes.NewReader(r.Payload))
@@ -203,6 +209,16 @@ func (s *Store) Head() int {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	return len(s.items)
+}
+
+// HeadHash identifies the exact prefix currently published by the store.
+func (s *Store) HeadHash() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if len(s.items) == 0 {
+		return ""
+	}
+	return s.items[len(s.items)-1].rev.Hash
 }
 
 // Append uses optimistic concurrency. If two people preview the same head,
