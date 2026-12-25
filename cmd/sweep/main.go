@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"time"
 
+	"railtrace/internal/lab"
 	"railtrace/internal/sweep"
 )
 
@@ -27,6 +28,7 @@ func run() error {
 	n := flag.Int("payments", 250000, "synthetic payments, four deliveries each (ignored with -input)")
 	workers := flag.Int("workers", min(runtime.GOMAXPROCS(0), sweep.MaxWorkers), "parallel shard workers, 1..64")
 	path := flag.String("input", "", "JSON file containing events and lines, or - for stdin")
+	payment := flag.String("case", "", "emit an importable batch for this payment instead of a report")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return errors.New("unexpected argument, use -help")
@@ -62,6 +64,15 @@ func run() error {
 			return errors.New("empty input")
 		}
 	}
+	out := json.NewEncoder(os.Stdout)
+	out.SetIndent("", "  ")
+	if *payment != "" {
+		extracted, err := sweep.Extract(in, *payment)
+		if err != nil {
+			return err
+		}
+		return out.Encode(lab.Batch{Label: "Sweep · " + *payment, Events: extracted.Events, Lines: extracted.Lines})
+	}
 	start := time.Now()
 	report, err := sweep.Run(ctx, in, *workers)
 	if err != nil {
@@ -69,7 +80,5 @@ func run() error {
 	}
 	elapsed := time.Since(start)
 	fmt.Fprintf(os.Stderr, "%d deliveries · %d workers · %s · %.0f deliveries/s (replay + reconciliation, excluding input and output)\n", report.Deliveries, *workers, elapsed, float64(report.Deliveries)/elapsed.Seconds())
-	out := json.NewEncoder(os.Stdout)
-	out.SetIndent("", "  ")
 	return out.Encode(report)
 }
