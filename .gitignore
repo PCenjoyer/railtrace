@@ -1,0 +1,12 @@
+# Generated locally
+/bin/
+/railtrace
+*.exe
+*.test
+*.rtj
+*.prof
+*.out
+.env*
+.DS_Store
+.idea/
+.vscode/
