@@ -8,6 +8,8 @@ import (
 	"railtrace/internal/recon"
 )
 
+var ErrPayment = errors.New("payment not found")
+
 // Step is the state known immediately after a revision that touched a payment.
 type Step struct {
 	Revision int    `json:"revision"`
@@ -62,7 +64,7 @@ func (s *Store) Trace(rev int, payment, currency string) (Trace, error) {
 		}
 	}
 	if len(ids)+len(banks) == 0 {
-		return Trace{}, errors.New("payment not found")
+		return Trace{}, ErrPayment
 	}
 	t := Trace{Steps: []Step{}, Trials: []Trial{}}
 	var data evidence

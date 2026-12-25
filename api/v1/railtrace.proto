@@ -1,0 +1,122 @@
+syntax = "proto3";
+
+package railtrace.v1;
+
+option go_package = "railtrace/api/v1;railtracev1";
+
+// All monetary fields are integer minor units of the named currency.
+service Railtrace {
+  rpc GetSummary(ReadRequest) returns (Summary);
+  rpc Preview(BatchRequest) returns (Summary);
+  rpc AppendBatch(BatchRequest) returns (AppendResponse);
+  rpc Trace(TraceRequest) returns (TraceResponse);
+  // One snapshot, ordered by currency then payment. An empty snapshot sends no rows.
+  rpc StreamRows(ReadRequest) returns (stream Row);
+}
+
+message ReadRequest {
+  // Omitted selects the latest revision. Zero selects the empty journal.
+  optional int32 revision = 1;
+}
+
+enum EventKind {
+  EVENT_KIND_UNSPECIFIED = 0;
+  EVENT_KIND_AUTHORIZE = 1;
+  EVENT_KIND_CAPTURE = 2;
+  EVENT_KIND_RELEASE = 3;
+  EVENT_KIND_REFUND = 4;
+  EVENT_KIND_SETTLE = 5;
+}
+
+message Event {
+  string id = 1;
+  string payment = 2;
+  EventKind kind = 3;
+  int64 amount = 4;
+  string currency = 5;
+  int64 at = 6; // Unix seconds at the processor.
+}
+
+message Line {
+  string id = 1;
+  string payment = 2;
+  string currency = 3;
+  int64 amount = 4; // Signed bank movement.
+  int64 at = 5; // Unix seconds at the bank.
+}
+
+message BatchRequest {
+  // Required for both mutations and previews. Must equal the current head.
+  optional int32 base_revision = 1;
+  string label = 2;
+  repeated Event events = 3;
+  repeated Line lines = 4;
+}
+
+message AppendResponse {
+  int32 revision = 1;
+}
+
+message Summary {
+  int32 revision = 1;
+  bool preview = 2;
+  int32 events = 3;
+  int32 lines = 4;
+  int32 payments = 5;
+  repeated Total totals = 6;
+  // Counts include both processor and bank deliveries.
+  int32 duplicates = 7;
+  int32 conflicts = 8;
+  int32 rejected = 9;
+}
+
+message Total {
+  string currency = 1;
+  int64 expected = 2;
+  int64 actual = 3;
+  int64 exposure = 4; // Sum of absolute row deltas.
+  int32 matched = 5;
+  int32 exceptions = 6;
+}
+
+message Row {
+  int32 revision = 1;
+  string payment = 2;
+  string currency = 3;
+  string status = 4;
+  int64 expected = 5;
+  int64 actual = 6;
+  int64 delta = 7; // Actual minus expected.
+  repeated string line_ids = 8;
+}
+
+message TraceRequest {
+  optional int32 revision = 1;
+  string payment = 2;
+  string currency = 3;
+}
+
+message TraceResponse {
+  int32 revision = 1;
+  repeated Step steps = 2;
+  repeated Trial trials = 3;
+  bool limited = 4; // More than 256 relevant deliveries.
+}
+
+message Step {
+  int32 revision = 1;
+  int64 expected = 2;
+  int64 actual = 3;
+  int64 delta = 4;
+  string status = 5;
+}
+
+message Trial {
+  string source = 1;
+  string id = 2;
+  string payment = 3;
+  string currency = 4;
+  int32 revision = 5;
+  int64 amount = 6;
+  Step without = 7; // State if this specific delivery were removed.
+}
