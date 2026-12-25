@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"unicode/utf8"
 
 	"railtrace/internal/journal"
 	"railtrace/internal/ledger"
@@ -20,6 +21,9 @@ const (
 	maxRevisions  = 500
 	maxDeliveries = 50000
 	maxBatch      = 10000
+	maxBody       = 8 << 20
+	// Keep every subtotal exact in JavaScript, with headroom to display cents.
+	maxGross int64 = 1<<52 - 1
 )
 
 var (
@@ -33,6 +37,19 @@ type Batch struct {
 	Label  string         `json:"label"`
 	Events []ledger.Event `json:"events,omitempty"`
 	Lines  []recon.Line   `json:"lines,omitempty"`
+}
+
+// gross counts all deliveries, including retries. The batch size and individual
+// amount checks in validate bound this sum before it is added to the store.
+func (b Batch) gross() int64 {
+	var n int64
+	for _, e := range b.Events {
+		n += e.Amount
+	}
+	for _, l := range b.Lines {
+		n += max(l.Amount, -l.Amount)
+	}
+	return n
 }
 
 type Revision struct {
@@ -64,19 +81,67 @@ type Store struct {
 	log   *journal.Log
 	items []item
 	count int
+	gross int64
 }
 
 func Decode(r io.Reader) (Batch, error) {
+	raw, err := io.ReadAll(io.LimitReader(r, maxBody+1))
+	if err != nil {
+		return Batch{}, err
+	}
+	if len(raw) > maxBody {
+		return Batch{}, errors.New("batch exceeds 8 MiB")
+	}
+	if !utf8.Valid(raw) {
+		return Batch{}, errors.New("batch must be UTF-8")
+	}
+	if !bytes.HasPrefix(bytes.TrimSpace(raw), []byte("{")) {
+		return Batch{}, errors.New("expected a JSON object")
+	}
 	var b Batch
-	d := json.NewDecoder(r)
+	d := json.NewDecoder(bytes.NewReader(raw))
 	d.DisallowUnknownFields()
 	if err := d.Decode(&b); err != nil {
-		return b, fmt.Errorf("batch: %w", err)
+		return Batch{}, fmt.Errorf("batch: %w", err)
 	}
-	if d.Decode(new(any)) != io.EOF {
-		return b, errors.New("expected a single JSON object")
+	if _, err := d.Token(); err != io.EOF {
+		return Batch{}, errors.New("expected a single JSON object")
+	}
+	if err := uniqueKeys(json.NewDecoder(bytes.NewReader(raw))); err != nil {
+		return Batch{}, fmt.Errorf("batch: %w", err)
 	}
 	return b, nil
+}
+
+// encoding/json merges repeated fields, even when their spelling differs in
+// case. Walk the already type-checked input, where each object has at most six
+// distinct field names, so ambiguous evidence never reaches the journal.
+func uniqueKeys(d *json.Decoder) error {
+	start, err := d.Token()
+	if err != nil || (start != json.Delim('{') && start != json.Delim('[')) {
+		return err
+	}
+	var keys []string
+	for d.More() {
+		if start == json.Delim('{') {
+			name, err := d.Token()
+			if err != nil {
+				return err
+			}
+			key := name.(string)
+			for _, k := range keys {
+				if strings.EqualFold(k, key) {
+					return fmt.Errorf("duplicate field %q", key)
+				}
+			}
+			keys = append(keys, key)
+		}
+		if err := uniqueKeys(d); err != nil {
+			return err
+		}
+	}
+	_, err = d.Token()
+	return err
 }
 
 func New(log *journal.Log) (*Store, error) {
@@ -102,8 +167,8 @@ func (s *Store) validate(b Batch) error {
 	if len(s.items) >= maxRevisions || s.count+n > maxDeliveries {
 		return errors.New("local lab limit reached (500 revisions or 50000 deliveries)")
 	}
-	if strings.TrimSpace(b.Label) == "" || len(b.Label) > 80 {
-		return errors.New("label must be 1 to 80 bytes")
+	if !utf8.ValidString(b.Label) || strings.TrimSpace(b.Label) == "" || len(b.Label) > 80 {
+		return errors.New("label must be 1 to 80 UTF-8 bytes")
 	}
 	for i, e := range b.Events {
 		if err := ledger.Validate(e); err != nil {
@@ -121,6 +186,9 @@ func (s *Store) validate(b Batch) error {
 			return errors.New("bank line year exceeds 9999")
 		}
 	}
+	if s.gross+b.gross() > maxGross {
+		return fmt.Errorf("total absolute delivery amounts exceed %d minor units", maxGross)
+	}
 	return nil
 }
 
@@ -128,6 +196,7 @@ func (s *Store) publish(b Batch, hash string) {
 	rev := Revision{len(s.items) + 1, b.Label, hash, len(b.Events), len(b.Lines)}
 	s.items = append(s.items, item{b, rev})
 	s.count += len(b.Events) + len(b.Lines)
+	s.gross += b.gross()
 }
 
 func (s *Store) Head() int {

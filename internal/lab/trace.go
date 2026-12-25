@@ -22,6 +22,8 @@ type Step struct {
 type Trial struct {
 	Source   string `json:"source"`
 	ID       string `json:"id"`
+	Payment  string `json:"payment"`
+	Currency string `json:"currency"`
 	Revision int    `json:"revision"`
 	Amount   int64  `json:"amount"`
 	Without  Step   `json:"without"`
@@ -66,41 +68,42 @@ func (s *Store) Trace(rev int, payment, currency string) (Trace, error) {
 	var data evidence
 	var er, lr []int
 	for i, it := range items {
-		prev := len(er) + len(lr)
+		touched := false
 		for _, e := range it.batch.Events {
 			if ids[e.ID] {
 				data.events = append(data.events, e)
 				er = append(er, i+1)
+				touched = touched || e.Payment == payment
 			}
 		}
 		for _, l := range it.batch.Lines {
 			if banks[l.ID] {
 				data.lines = append(data.lines, l)
 				lr = append(lr, i+1)
+				touched = touched || l.Payment == payment
 			}
-		}
-		if prev == len(er)+len(lr) {
-			continue
 		}
 		// Avoid quadratic work on pathological single-payment histories.
 		if len(er)+len(lr) > 256 {
 			return Trace{Steps: []Step{}, Trials: []Trial{}, Limited: true}, nil
 		}
-		t.Steps = append(t.Steps, data.project(i+1, payment, currency))
+		if touched {
+			t.Steps = append(t.Steps, data.project(i+1, payment, currency))
+		}
 	}
 	for i, e := range data.events {
-		if e.Payment != payment {
-			continue
-		}
 		sub := evidence{slices.Concat(data.events[:i], data.events[i+1:]), data.lines}
-		t.Trials = append(t.Trials, Trial{e.Kind, e.ID, er[i], e.Amount, sub.project(rev, payment, currency)})
+		t.Trials = append(t.Trials, Trial{
+			Source: e.Kind, ID: e.ID, Payment: e.Payment, Currency: e.Currency,
+			Revision: er[i], Amount: e.Amount, Without: sub.project(rev, payment, currency),
+		})
 	}
 	for i, l := range data.lines {
-		if l.Payment != payment {
-			continue
-		}
 		sub := evidence{data.events, slices.Concat(data.lines[:i], data.lines[i+1:])}
-		t.Trials = append(t.Trials, Trial{"bank", l.ID, lr[i], l.Amount, sub.project(rev, payment, currency)})
+		t.Trials = append(t.Trials, Trial{
+			Source: "bank", ID: l.ID, Payment: l.Payment, Currency: l.Currency,
+			Revision: lr[i], Amount: l.Amount, Without: sub.project(rev, payment, currency),
+		})
 	}
 	return t, nil
 }

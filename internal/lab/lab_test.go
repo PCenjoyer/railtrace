@@ -133,17 +133,113 @@ func TestConcurrentAppendAndRestart(t *testing.T) {
 }
 
 func TestTraceGlobalIDCollision(t *testing.T) {
-	s, _ := open(t, filepath.Join(t.TempDir(), "a.rtj"))
+	for _, tc := range []struct{ source, status string }{
+		{"authorize", "bank_only"},
+		{"bank", "missing"},
+	} {
+		t.Run(tc.source, func(t *testing.T) {
+			s, _ := open(t, filepath.Join(t.TempDir(), "a.rtj"))
+			b := Demo()[0]
+			prior := Batch{Label: "Competing delivery"}
+			if tc.source == "bank" {
+				l := b.Lines[0]
+				l.Payment, l.Currency = "foreign", "EUR"
+				prior.Lines = []recon.Line{l}
+			} else {
+				e := b.Events[0]
+				e.Payment, e.Currency = "foreign", "EUR"
+				prior.Events = []ledger.Event{e}
+			}
+			if _, err := s.Append(0, prior); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := s.Append(1, b); err != nil {
+				t.Fatal(err)
+			}
+			tr, err := s.Trace(2, "pay_84001", "USD")
+			if err != nil || len(tr.Steps) != 1 || tr.Steps[0].Revision != 2 || tr.Steps[0].Status != tc.status {
+				t.Fatal(tr, err)
+			}
+			for _, trial := range tr.Trials {
+				if trial.Payment == "foreign" && trial.Currency == "EUR" && trial.Revision == 1 &&
+					trial.Source == tc.source && trial.Without.Status == "matched" {
+					return
+				}
+			}
+			t.Fatalf("omitting the foreign delivery should restore the match: %+v", tr.Trials)
+		})
+	}
+}
+
+func TestDecodeAmbiguousFields(t *testing.T) {
+	for _, raw := range []string{
+		`{"events":[{}],"EVENTS":[{}]}`,
+		`{"label":"A","label":"B"}`,
+		`{"events":[{"kind":"capture","\u004bind":"refund"}]}`,
+		`{"lines":[{"Amount":1,"amount":-1}]}`,
+	} {
+		if _, err := Decode(strings.NewReader(raw)); err == nil || !strings.Contains(err.Error(), "duplicate") {
+			t.Fatalf("expected duplicate key error for %s, got %v", raw, err)
+		}
+	}
+	if _, err := Decode(strings.NewReader(`{"lines":[{"amount":1},{"amount":2}]}`)); err != nil {
+		t.Fatalf("keys in separate objects must be independent: %v", err)
+	}
+}
+
+func TestDecodeLimits(t *testing.T) {
+	body := "{}" + strings.Repeat(" ", maxBody-2)
+	if _, err := Decode(strings.NewReader(body)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Decode(strings.NewReader(body + " ")); err == nil {
+		t.Fatal("accepted oversized batch")
+	}
 	b := Demo()[0]
-	x := b.Events[0]
-	x.Payment = "foreign"
-	b.Events = append([]ledger.Event{x}, b.Events...)
+	b.Label = strings.Repeat("\xff", 27)
+	if _, err := Decode(strings.NewReader(`{"label":"` + b.Label + `"}`)); err == nil {
+		t.Fatal("accepted malformed UTF-8 input")
+	}
+	s, _ := open(t, filepath.Join(t.TempDir(), "a.rtj"))
+	if _, err := s.Append(0, b); err == nil || s.Head() != 0 {
+		t.Fatal("accepted malformed label through direct API")
+	}
+}
+
+func TestGrossLimitAcrossRevisions(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.rtj")
+	s, l := open(t, path)
+	const unit = 1_000_000_000_000
+	b := Batch{Label: "Repeated bank deliveries"}
+	for i := range maxGross / unit {
+		line := recon.Line{ID: "duplicate", Payment: "p", Currency: "EUR", Amount: unit, At: 1}
+		if i%2 == 0 {
+			line.Amount = -unit
+		}
+		b.Lines = append(b.Lines, line)
+	}
 	if _, err := s.Append(0, b); err != nil {
 		t.Fatal(err)
 	}
-	tr, err := s.Trace(1, "pay_84001", "USD")
-	if err != nil || tr.Steps[0].Status != "bank_only" {
-		t.Fatal(tr, err)
+	last := Batch{Label: "Exact cap", Events: []ledger.Event{{
+		ID: "auth", Payment: "p", Kind: "authorize", Currency: "USD", Amount: maxGross % unit, At: 1,
+	}}}
+	if _, err := s.View(1, &last); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Append(1, last); err != nil {
+		t.Fatal(err)
+	}
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	s, _ = open(t, path)
+	last.Events[0].Amount = 1
+	if _, err := s.View(2, &last); err == nil {
+		t.Fatal("preview over the gross limit succeeded")
+	}
+	if _, err := s.Append(2, last); err == nil || s.Head() != 2 {
+		t.Fatal("committed over the gross limit")
 	}
 }
 
