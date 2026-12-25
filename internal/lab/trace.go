@@ -1,0 +1,116 @@
+package lab
+
+import (
+	"errors"
+	"slices"
+
+	"railtrace/internal/ledger"
+	"railtrace/internal/recon"
+)
+
+// Step is the state known immediately after a revision that touched a payment.
+type Step struct {
+	Revision int    `json:"revision"`
+	Expected int64  `json:"expected"`
+	Actual   int64  `json:"actual"`
+	Delta    int64  `json:"delta"`
+	Status   string `json:"status"`
+}
+
+// Trial measures the effect of suppressing exactly one delivery. A zero delta
+// may simply mean that the entire payment vanished, so retain the row status.
+type Trial struct {
+	Source   string `json:"source"`
+	ID       string `json:"id"`
+	Revision int    `json:"revision"`
+	Amount   int64  `json:"amount"`
+	Without  Step   `json:"without"`
+}
+
+type Trace struct {
+	Steps   []Step  `json:"steps"`
+	Trials  []Trial `json:"trials"`
+	Limited bool    `json:"limited"`
+}
+
+type evidence struct {
+	events []ledger.Event
+	lines  []recon.Line
+}
+
+// Trace includes foreign deliveries that compete for a relevant global ID.
+// Other payments cannot affect this one. This keeps local counterfactuals small.
+func (s *Store) Trace(rev int, payment, currency string) (Trace, error) {
+	items, err := s.snapshot(rev, nil)
+	if err != nil {
+		return Trace{}, err
+	}
+	items = items[:rev]
+	ids, banks := map[string]bool{}, map[string]bool{}
+	for _, it := range items {
+		for _, e := range it.batch.Events {
+			if e.Payment == payment {
+				ids[e.ID] = true
+			}
+		}
+		for _, l := range it.batch.Lines {
+			if l.Payment == payment {
+				banks[l.ID] = true
+			}
+		}
+	}
+	if len(ids)+len(banks) == 0 {
+		return Trace{}, errors.New("payment not found")
+	}
+	t := Trace{Steps: []Step{}, Trials: []Trial{}}
+	var data evidence
+	var er, lr []int
+	for i, it := range items {
+		prev := len(er) + len(lr)
+		for _, e := range it.batch.Events {
+			if ids[e.ID] {
+				data.events = append(data.events, e)
+				er = append(er, i+1)
+			}
+		}
+		for _, l := range it.batch.Lines {
+			if banks[l.ID] {
+				data.lines = append(data.lines, l)
+				lr = append(lr, i+1)
+			}
+		}
+		if prev == len(er)+len(lr) {
+			continue
+		}
+		// Avoid quadratic work on pathological single-payment histories.
+		if len(er)+len(lr) > 256 {
+			return Trace{Steps: []Step{}, Trials: []Trial{}, Limited: true}, nil
+		}
+		t.Steps = append(t.Steps, data.project(i+1, payment, currency))
+	}
+	for i, e := range data.events {
+		if e.Payment != payment {
+			continue
+		}
+		sub := evidence{slices.Concat(data.events[:i], data.events[i+1:]), data.lines}
+		t.Trials = append(t.Trials, Trial{e.Kind, e.ID, er[i], e.Amount, sub.project(rev, payment, currency)})
+	}
+	for i, l := range data.lines {
+		if l.Payment != payment {
+			continue
+		}
+		sub := evidence{data.events, slices.Concat(data.lines[:i], data.lines[i+1:])}
+		t.Trials = append(t.Trials, Trial{"bank", l.ID, lr[i], l.Amount, sub.project(rev, payment, currency)})
+	}
+	return t, nil
+}
+
+func (d evidence) project(rev int, payment, currency string) Step {
+	led := ledger.Replay(d.events)
+	for _, r := range recon.Compare(led.Payments, d.lines).Rows {
+		if r.Payment == payment && r.Currency == currency {
+			return Step{rev, r.Expected, r.Actual, r.Delta, r.Status}
+		}
+	}
+	return Step{Revision: rev, Status: "no_row"}
+}
