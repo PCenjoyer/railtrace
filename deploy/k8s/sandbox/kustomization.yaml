@@ -1,0 +1,15 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../base
+  - postgres.yaml
+  - redis.yaml
+  - kafka.yaml
+# Disposable credentials shared only by the pods in this isolated test cluster.
+secretGenerator:
+  - name: railtrace-db
+    literals:
+      - password=local-only
+      - dsn=postgres://railtrace:local-only@postgres:5432/railtrace?sslmode=disable
+patches:
+  - path: seed.yaml

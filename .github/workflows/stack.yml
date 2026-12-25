@@ -1,0 +1,56 @@
+name: Stack
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["**.md", "docs/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose up -d --wait --build app
+      - name: Exercise PostgreSQL, Kafka, Redis and the outbox
+        run: docker compose run --build --rm integration
+      - name: Check HTTP writes and gRPC reads on a fresh journal
+        run: |
+          set -eu
+          docker compose exec -T app /railctl summary
+          curl -fsS -H 'Content-Type: application/json' --data-binary @examples/settlement.json 'http://127.0.0.1:8080/api/batches?rev=0'
+          docker compose exec -T app /railctl trace pay_split USD
+          docker compose restart app
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/healthz | grep '"revision":1'
+          for i in $(seq 1 30); do
+            curl -fsS http://127.0.0.1:8080/metrics | grep -q '^railtrace_outbox_pending 0$' && exit 0
+            sleep 1
+          done
+          exit 1
+      - if: failure()
+        run: docker compose logs --tail 100
+      - if: always()
+        run: docker compose down
+
+  kubernetes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: helm/kind-action@v1
+        with:
+          cluster_name: railtrace
+      - run: docker build -t railtrace:local .
+      - run: kind load docker-image railtrace:local --name railtrace
+      - run: kubectl create namespace railtrace
+      - run: kubectl -n railtrace apply -k deploy/k8s/sandbox
+      - run: kubectl -n railtrace rollout status deploy/railtrace --timeout=300s
+      - run: kubectl -n railtrace exec deploy/railtrace -- /railtraced -check
+      - run: kubectl -n railtrace exec deploy/railtrace -- /railctl summary
+      - if: failure()
+        run: |
+          kubectl -n railtrace get pods
+          kubectl -n railtrace get events --sort-by=.metadata.creationTimestamp
+          kubectl -n railtrace logs deploy/railtrace --tail=100
