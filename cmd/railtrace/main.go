@@ -10,8 +10,10 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"time"
 
 	"railtrace/internal/httpui"
@@ -29,6 +31,7 @@ func run() error {
 	addr := flag.String("addr", "127.0.0.1:8080", "loopback IP and port")
 	path := flag.String("data", "", "journal path (default: temporary demo)")
 	demo := flag.Bool("demo", false, "seed an empty persistent journal with sample data")
+	open := flag.Bool("open", false, "open the workbench in the default browser")
 	flag.Parse()
 	if flag.NArg() != 0 {
 		return errors.New("unexpected argument, use -help")
@@ -78,6 +81,23 @@ func run() error {
 	defer stop()
 	done := make(chan error, 1)
 	go func() { done <- srv.Serve(ln) }()
+	if *open {
+		url := "http://" + ln.Addr().String() + "/"
+		var browser *exec.Cmd
+		switch runtime.GOOS {
+		case "windows":
+			browser = exec.Command("rundll32.exe", "url.dll,FileProtocolHandler", url)
+		case "darwin":
+			browser = exec.Command("open", url)
+		default:
+			browser = exec.Command("xdg-open", url)
+		}
+		go func() {
+			if err := browser.Run(); err != nil {
+				log.Printf("open %s manually: %v", url, err)
+			}
+		}()
+	}
 	select {
 	case err := <-done:
 		return err

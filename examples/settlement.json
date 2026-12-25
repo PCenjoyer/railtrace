@@ -1,0 +1,12 @@
+{
+  "label": "Split deposit",
+  "events": [
+    {"id":"evt_a","payment":"pay_split","kind":"authorize","amount":9050,"currency":"USD","at":1773820800},
+    {"id":"evt_s","payment":"pay_split","kind":"settle","amount":9050,"currency":"USD","at":1773820920},
+    {"id":"evt_c","payment":"pay_split","kind":"capture","amount":9050,"currency":"USD","at":1773820860}
+  ],
+  "lines": [
+    {"id":"part_1","payment":"pay_split","currency":"USD","amount":6000,"at":1773820970},
+    {"id":"part_2","payment":"pay_split","currency":"USD","amount":3000,"at":1773820990}
+  ]
+}
