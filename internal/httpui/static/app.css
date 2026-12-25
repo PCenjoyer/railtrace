@@ -1,6 +1,14 @@
 * {
   box-sizing: border-box;
 }
+@media (max-width: 610px) {
+  .payments :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(6)) {
+    display: none;
+  }
+  .payments :is(th, td):nth-child(n) {
+    padding: 12px 9px;
+  }
+}
 :root {
   --ink: #172e2c;
   --muted: #607571;

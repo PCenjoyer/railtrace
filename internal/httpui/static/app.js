@@ -386,7 +386,7 @@ function edit() {
         })
         .join(
           "",
-        )}<p>${ds.length} deliveries · ${ds.filter((d) => d.status !== "applied").length} skipped (recorded for audit)</p>`;
+        )}<p>${ds.length} ${ds.length === 1 ? "delivery" : "deliveries"} · ${ds.filter((d) => d.status !== "applied").length} skipped (recorded for audit)</p>`;
       draft = options;
       save.disabled = false;
     } catch (e) {
