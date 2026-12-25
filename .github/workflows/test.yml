@@ -1,0 +1,42 @@
+name: Test
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test -count=1 -cover ./...
+      - run: go build ./cmd/...
+      - name: Check formatting
+        if: runner.os == 'Linux'
+        run: test -z "$(gofmt -l .)"
+      - name: Check for races
+        if: runner.os == 'Linux'
+        run: go test -race -count=1 ./...
+      - name: Smoke test both executables
+        if: runner.os == 'Linux'
+        run: |
+          set -eu
+          go build -o /tmp/railtrace ./cmd/railtrace
+          /tmp/railtrace > /tmp/railtrace.log &
+          pid=$!
+          trap 'kill "$pid"' EXIT
+          curl --retry 8 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/healthz | grep '"revision":12'
+          go run ./cmd/sweep -payments 10000 -workers 1 > /tmp/a
+          go run ./cmd/sweep -payments 10000 -workers 8 > /tmp/b
+          cmp /tmp/a /tmp/b
