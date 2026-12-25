@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Railtrace · Payment replay</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/app.css" />
+    <script src="/app.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a href="/" class="brand"><img src="/mark.svg" width="32" height="32" alt="" />Railtrace</a>
+        <nav aria-label="Workspace">
+          <button data-tab="review" class="active">Reconciliation</button
+          ><button data-tab="ledger">Ledger</button><button data-tab="history">Journal</button>
+        </nav>
+        <div class="mode"><i></i><span id="mode">Local</span></div>
+      </div>
+    </header>
+    <main class="wrap">
+      <div class="heading">
+        <div>
+          <div class="kicker" id="eyebrow">PAYMENT OPERATIONS</div>
+          <h1 id="title">Settlement review</h1>
+        </div>
+        <div class="actions">
+          <select id="currency" aria-label="Currency">
+            <option>USD</option>
+            <option>EUR</option>
+            <option>GBP</option></select
+          ><a class="btn" href="/api/report.csv" id="export" title="All currencies, in minor units"
+            >Export CSV</a
+          ><button class="primary" id="import">Import batch</button>
+        </div>
+      </div>
+      <section id="replay" class="replay" aria-label="Revision controls"></section>
+      <div id="body" aria-live="polite">Replaying journal…</div>
+      <footer><span>Railtrace / Payment replay lab</span><span id="foot"></span></footer>
+    </main>
+    <dialog id="drawer" aria-label="Payment investigation"></dialog>
+    <dialog id="editor" aria-label="Batch import"></dialog>
+    <div id="toast" role="status" hidden></div>
+  </body>
+</html>
