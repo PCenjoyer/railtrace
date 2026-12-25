@@ -46,6 +46,7 @@ type Pipeline struct {
 	outbox Outbox
 	writer producer
 	reader consumer
+	config kafka.ReaderConfig
 	cache  cache
 
 	published, consumed, hits, misses, failures atomic.Uint64
@@ -77,12 +78,13 @@ func New(store *lab.Store, outbox Outbox, brokers []string, topic string, redisA
 			RequiredAcks: kafka.RequireAll, BatchSize: 1, MaxAttempts: 2,
 			WriteTimeout: 2 * time.Second, ReadTimeout: 2 * time.Second,
 		},
-		reader: kafka.NewReader(kafka.ReaderConfig{
+		config: kafka.ReaderConfig{
 			Brokers: brokers, Topic: topic, GroupID: "railtrace-view-v1-" + topic,
 			StartOffset: kafka.FirstOffset, CommitInterval: 0, QueueCapacity: 8,
 			MaxWait: 500 * time.Millisecond, JoinGroupBackoff: time.Second,
-			Dialer: &kafka.Dialer{Timeout: 3 * time.Second},
-		}),
+			Dialer:                &kafka.Dialer{Timeout: 3 * time.Second},
+			WatchPartitionChanges: true, PartitionWatchInterval: 5 * time.Second,
+		},
 		cache: redis.NewClient(&redis.Options{
 			Addr: redisAddr, MaxRetries: -1, DialerRetries: 1, ContextTimeoutEnabled: true,
 			DialTimeout: cacheTimeout, ReadTimeout: cacheTimeout, WriteTimeout: cacheTimeout,
@@ -101,7 +103,11 @@ func (p *Pipeline) Run(ctx context.Context) {
 }
 
 func (p *Pipeline) Close() error {
-	return errors.Join(p.reader.Close(), p.writer.Close(), p.cache.Close())
+	var err error
+	if p.reader != nil {
+		err = p.reader.Close()
+	}
+	return errors.Join(err, p.writer.Close(), p.cache.Close())
 }
 
 type notice struct {
@@ -138,6 +144,21 @@ func (p *Pipeline) publish(ctx context.Context) {
 
 func (p *Pipeline) consume(ctx context.Context) {
 	var delay time.Duration
+	// NewReader joins the group immediately. On a brand-new topic Kafka
+	// can finalize an empty assignment before partition zero has a leader.
+	// Let the publisher create the topic and defer the join until it exists.
+	for i := 0; p.reader == nil && ctx.Err() == nil; i++ {
+		cfg := p.config
+		probe, cancel := context.WithTimeout(ctx, 3*time.Second)
+		_, err := cfg.Dialer.LookupLeader(probe, "tcp", cfg.Brokers[i%len(cfg.Brokers)], cfg.Topic, 0)
+		cancel()
+		if err != nil {
+			delay = p.retry(ctx, "discover partition", delay, err)
+			continue
+		}
+		p.reader = kafka.NewReader(cfg)
+	}
+	delay = 0
 	for ctx.Err() == nil {
 		msg, err := p.reader.FetchMessage(ctx)
 		if err != nil {
