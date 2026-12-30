@@ -23,7 +23,10 @@ jobs:
           curl -fsS -H 'Content-Type: application/json' --data-binary @examples/settlement.json 'http://127.0.0.1:8080/api/batches?rev=0'
           docker compose exec -T app /railctl trace pay_split USD
           docker compose restart app
-          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/healthz | grep '"revision":1'
+          # A published port can reset connections while the Go process is
+          # still acquiring the writer lock. Wait for DB readiness first.
+          curl --retry 20 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:8080/readyz
+          curl -fsS http://127.0.0.1:8080/healthz | grep '"revision":1'
           for i in $(seq 1 30); do
             curl -fsS http://127.0.0.1:8080/metrics | grep -q '^railtrace_outbox_pending 0$' && exit 0
             sleep 1
