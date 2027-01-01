@@ -20,6 +20,9 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: go vet ./...
+      - name: Test interface languages and diagnostics
+        if: runner.os == 'Linux'
+        run: node --test tests/*.test.cjs
       - run: go test -count=1 -cover ./...
       - run: go build ./cmd/...
       - name: Check formatting

@@ -797,3 +797,155 @@ textarea {
     flex-wrap: wrap;
   }
 }
+.lang {
+  display: flex;
+  padding: 3px;
+  border: 1px solid #45635d;
+  background: #0b2523;
+  border-radius: 9px;
+  margin-left: -32px;
+}
+.lang button {
+  padding: 0 10px;
+  height: 26px;
+  border-radius: 6px;
+  border: none;
+  font-size: 12px;
+  color: #d5e8e2;
+  background: transparent;
+}
+.lang button:not(:disabled):hover {
+  background: #254a42;
+}
+.lang button[aria-pressed="true"],
+.lang button[aria-pressed="true"]:hover {
+  color: var(--ink);
+  background: var(--a);
+}
+.lang button:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 3px;
+}
+:lang(ru) .balances small {
+  text-transform: none;
+}
+:lang(ru) .counts {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+:lang(ru) .risk .hero {
+  letter-spacing: -0.8px;
+}
+:lang(ru) .detail {
+  flex-wrap: wrap;
+}
+:lang(ru) .detail :is(b, small) {
+  overflow-wrap: anywhere;
+}
+:lang(ru) .traceStats {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+:lang(ru) .pair:last-child small {
+  right: 0;
+}
+@media (max-width: 920px) {
+  .lang {
+    margin-left: -10px;
+  }
+  .lang button {
+    padding: 0 7px;
+  }
+}
+@media (max-width: 740px) {
+  .lang {
+    margin-left: 14px;
+  }
+  .mode {
+    font-size: 12px;
+  }
+  .mode span {
+    max-width: 130px;
+  }
+  :lang(ru) #revlabel {
+    max-width: 60%;
+  }
+  :lang(ru) .metrics strong {
+    font-size: clamp(15px, 4vw, 18px);
+  }
+  :lang(ru) .traceStats strong {
+    font-size: 14px;
+  }
+  :lang(ru) .metrics {
+    gap: 6%;
+  }
+  :lang(ru) .heading .actions {
+    flex-wrap: wrap;
+  }
+  :lang(ru) .filters {
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+  :lang(ru) table.payments td {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :lang(ru) table.payments .link {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  :lang(ru) .payments td:nth-child(5) {
+    white-space: nowrap;
+  }
+  :lang(ru) .payments td .badge {
+    white-space: normal;
+  }
+}
+@media (max-width: 440px) {
+  .mode span {
+    display: none;
+  }
+  .lang {
+    margin-left: 12px;
+  }
+  :lang(ru) .traceStats {
+    padding: 9px;
+    gap: 6px;
+  }
+  :lang(ru) .traceStats strong {
+    font-size: 13px;
+  }
+  :lang(ru) .filters button {
+    padding: 0 6px;
+  }
+  :lang(ru) .payments th {
+    font-size: 10px;
+  }
+  :lang(ru) .payments td .badge {
+    padding: 3px 6px;
+    font-size: 11px;
+  }
+  :lang(ru) .payments td .badge:before {
+    flex-shrink: 0;
+  }
+  :lang(ru) .payments :is(td, th):nth-child(n) {
+    padding: 12px 6px;
+  }
+  :lang(ru) .payments :is(td, td .link) {
+    font-size: 12px;
+  }
+  :lang(ru) .chart .row {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 365px) {
+  :lang(ru) .heading .actions > * {
+    padding: 0 6px;
+  }
+  :lang(ru) .heading .actions svg {
+    display: none;
+  }
+  :lang(ru) .metrics {
+    flex-wrap: wrap;
+    row-gap: 5px;
+  }
+}

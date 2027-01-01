@@ -19,7 +19,15 @@ Use Go 1.25 or newer. The standalone command embeds its web assets and uses only
 go run ./cmd/railtrace
 ```
 
-Open [127.0.0.1:8080](http://127.0.0.1:8080). The default journal is temporary. For a persistent empty journal, start with `-data review.rtj`. Add `-demo` to seed a new file.
+Open [Railtrace in English](http://127.0.0.1:8080/?lang=en) or [по-русски](http://127.0.0.1:8080/?lang=ru). The interface starts in Russian. Use **RU / EN** to switch in place. The browser remembers the choice for that address. The default journal is temporary. For a persistent empty journal, start with `-data review.rtj`. Add `-demo` to seed a new file.
+
+<details>
+<summary>Русская версия · как начать</summary>
+
+Откройте **Start demo.cmd** на Windows или выполните `go run ./cmd/railtrace`. В разделе **Сверка** выберите платёж **pay_84057**, чтобы сравнить результаты без каждой из двух банковских записей. Затем закройте карточку и выберите **Импорт → Пример задержанного зачисления → Проверить**. Нажмите **Загрузить**, чтобы сохранить новую версию. Предыдущий результат останется доступен на шкале версий.
+
+![Сверка платежей в русской версии](docs/overview-ru.png)
+</details>
 
 ### Investigate two different failures
 

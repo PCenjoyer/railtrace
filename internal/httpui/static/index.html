@@ -1,46 +1,60 @@
 <!doctype html>
-<html lang="en">
+<html lang="ru">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>Railtrace · Payment replay</title>
+    <title>Railtrace · Сверка платежей</title>
     <link rel="icon" href="/mark.svg" />
     <link rel="stylesheet" href="/app.css" />
+    <script src="/locale.js" defer></script>
+    <script src="/messages.js" defer></script>
     <script src="/app.js" defer></script>
   </head>
   <body>
     <header>
       <div class="wrap bar">
         <a href="/" class="brand"><img src="/mark.svg" width="32" height="32" alt="" />Railtrace</a>
-        <nav aria-label="Workspace">
-          <button data-tab="review" class="active">Reconciliation</button
-          ><button data-tab="ledger">Ledger</button><button data-tab="history">Journal</button>
+        <nav aria-label="Разделы">
+          <button data-tab="review" class="active">Сверка</button
+          ><button data-tab="ledger">Проводки</button><button data-tab="history">Журнал</button>
         </nav>
-        <div class="mode"><i></i><span id="mode">Local</span></div>
+        <div class="mode"><i></i><span id="mode">Railtrace</span></div>
+        <div class="lang" role="group" aria-label="Язык интерфейса">
+          <button data-lang="ru" lang="ru" aria-label="Русский" aria-pressed="true" title="Русский">
+            RU
+          </button>
+          <button data-lang="en" lang="en" aria-label="English" aria-pressed="false" title="English">
+            EN
+          </button>
+        </div>
       </div>
     </header>
     <main class="wrap">
       <div class="heading">
         <div>
-          <div class="kicker" id="eyebrow">PAYMENT OPERATIONS</div>
-          <h1 id="title">Settlement review</h1>
+          <div class="kicker" id="eyebrow">ПЛАТЕЖИ</div>
+          <h1 id="title">Сверка платежей</h1>
         </div>
         <div class="actions">
-          <select id="currency" aria-label="Currency">
+          <select id="currency" aria-label="Валюта">
             <option>USD</option>
             <option>EUR</option>
             <option>GBP</option></select
-          ><a class="btn" href="/api/report.csv" id="export" title="All currencies, in minor units"
-            >Export CSV</a
-          ><button class="primary" id="import">Import batch</button>
+          ><a
+            class="btn"
+            href="/api/report.csv"
+            id="export"
+            title="Все валюты, суммы в центах или пенсах"
+            >Экспорт CSV</a
+          ><button class="primary" id="import">Импорт</button>
         </div>
       </div>
-      <section id="replay" class="replay" aria-label="Revision controls"></section>
-      <div id="body" aria-live="polite">Replaying journal…</div>
-      <footer><span>Railtrace / Payment replay lab</span><span id="foot"></span></footer>
+      <section id="replay" class="replay" aria-label="Выбор версии"></section>
+      <div id="body" aria-live="polite">Загружаем журнал…</div>
+      <footer><span>Railtrace / Сверка и анализ платежей</span><span id="foot"></span></footer>
     </main>
-    <dialog id="drawer" aria-label="Payment investigation"></dialog>
-    <dialog id="editor" aria-label="Batch import"></dialog>
+    <dialog id="drawer" aria-label="Разбор платежа"></dialog>
+    <dialog id="editor" aria-label="Импорт данных"></dialog>
     <div id="toast" role="status" hidden></div>
   </body>
 </html>
