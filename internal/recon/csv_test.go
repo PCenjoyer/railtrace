@@ -80,6 +80,38 @@ func TestWriteCSV(t *testing.T) {
 	}
 }
 
+func TestWriteRussianCSV(t *testing.T) {
+	rows := []Row{
+		{Payment: "-p", Currency: "GBP", Status: "short", Expected: 100, Actual: 80, Delta: -20, Lines: []string{"-abc", "def"}},
+		{Status: "matched"}, {Status: "missing"}, {Status: "bank_only"}, {Status: "over"},
+	}
+	var out bytes.Buffer
+	if err := WriteRussianCSV(&out, rows); err != nil {
+		t.Fatal(err)
+	}
+	records, err := csv.NewReader(&out).ReadAll()
+	if err != nil || len(records) != len(rows)+1 {
+		t.Fatalf("unexpected CSV: %v %v", records, err)
+	}
+	if records[0][0] != "\uFEFFID платежа" || !strings.Contains(records[0][5], "центы или пенсы") {
+		t.Fatalf("unexpected header: %v", records[0])
+	}
+	if got := strings.Join(records[1], ","); got != "'-p,GBP,Недоплата,100,80,-20,'-abc|def" {
+		t.Fatalf("unexpected first row: %s", got)
+	}
+	for i, want := range []string{"Недоплата", "Совпадает", "Нет в выписке", "Только в банке", "Переплата"} {
+		if got := records[i+1][2]; got != want {
+			t.Errorf("row %d: got %q, want %q", i+1, got, want)
+		}
+	}
+	r, w := io.Pipe()
+	r.Close()
+	defer w.Close()
+	if err := WriteRussianCSV(w, rows); !errors.Is(err, io.ErrClosedPipe) {
+		t.Fatal("ignored BOM write failure")
+	}
+}
+
 func TestWriteCSVEscapesFormulas(t *testing.T) {
 	var out bytes.Buffer
 	rows := []Row{{Payment: "=1+2", Currency: "+cmd", Status: "@sum", Lines: []string{"\t=SUM(1,2)"}}}

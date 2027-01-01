@@ -13,6 +13,8 @@ The workbench and the PostgreSQL service expose the same API. Requests use the l
 | `GET /readyz` | Service only. Checks the live PostgreSQL writer lock |
 | `GET /metrics` | Service only. Prometheus exposition format |
 
+Use `/api/report.csv?lang=ru` to download Russian headers and statuses with a UTF-8 BOM. Omitting `lang` retains the original CSV format. Both exports preserve the same integer amounts, payment IDs and currency codes. Input CSV column names and API records are language-independent.
+
 Omit the revision to read the latest state. Revision 0 is an empty journal. Both write endpoints **require** the current base revision. A stale base returns HTTP 409. Refresh, review the new state and preview again. Do not retry an uncertain write against a newer revision without checking history.
 
 ## Two inputs

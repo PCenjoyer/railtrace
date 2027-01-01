@@ -63,7 +63,11 @@ func Handler(store Store, temporary bool) http.Handler {
 		}
 		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
 		w.Header().Set("Content-Disposition", fmt.Sprintf("attachment; filename=railtrace-r%d.csv", v.Revision))
-		if err := recon.WriteCSV(w, v.Recon.Rows); err != nil {
+		export := recon.WriteCSV
+		if r.URL.Query().Get("lang") == "ru" {
+			export = recon.WriteRussianCSV
+		}
+		if err := export(w, v.Recon.Rows); err != nil {
 			panic(http.ErrAbortHandler)
 		}
 	})

@@ -133,6 +133,23 @@ func TestTraceAndCSVByRevision(t *testing.T) {
 	}
 }
 
+func TestRussianReportIsOptIn(t *testing.T) {
+	h, _ := open(t, filepath.Join(t.TempDir(), "data.rtj"))
+	request(t, h, "POST", "/api/batches?rev=0", "application/json", batch, 201)
+	request(t, h, "POST", "/api/batches?rev=1", "text/csv", statement, 201)
+	ru := request(t, h, "GET", "/api/report.csv?lang=ru&rev=1", "", "", 200).Body.String()
+	if !strings.HasPrefix(ru, "\uFEFFID платежа,Валюта,Статус,") || !strings.HasSuffix(ru, "\np,USD,Нет в выписке,950,0,-950,\n") {
+		t.Fatalf("unexpected Russian export: %q", ru)
+	}
+	const want = "payment,currency,status,expected,actual,delta,lines\np,USD,missing,950,0,-950,\n"
+	for _, suffix := range []string{"", "&lang=en", "&lang=unknown"} {
+		got := request(t, h, "GET", "/api/report.csv?rev=1"+suffix, "", "", 200).Body.String()
+		if got != want {
+			t.Errorf("unexpected export for %q: %q", suffix, got)
+		}
+	}
+}
+
 func TestInvalidRequestsNeverAppend(t *testing.T) {
 	h, log := open(t, filepath.Join(t.TempDir(), "data.rtj"))
 	for _, path := range []string{

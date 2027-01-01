@@ -78,13 +78,39 @@ func ParseCSV(r io.Reader) ([]Line, error) {
 // WriteCSV exports a review report, not a re-importable statement.
 // Preserve signed amounts as numbers and guard spreadsheet text cells.
 func WriteCSV(w io.Writer, rows []Row) error {
+	header := []string{"payment", "currency", "status", "expected", "actual", "delta", "lines"}
+	return writeCSV(w, rows, header, nil)
+}
+
+// WriteRussianCSV adds a UTF-8 BOM for Excel and localizes the column names
+// and statuses. Identifiers and signed minor-unit amounts keep their meaning.
+func WriteRussianCSV(w io.Writer, rows []Row) error {
+	if _, err := io.WriteString(w, "\uFEFF"); err != nil {
+		return err
+	}
+	header := []string{
+		"ID платежа", "Валюта", "Статус", "По учёту (центы или пенсы)",
+		"По выписке (центы или пенсы)", "Разница (центы или пенсы)", "ID строк выписки",
+	}
+	statuses := map[string]string{
+		"missing": "Нет в выписке", "bank_only": "Только в банке",
+		"short": "Недоплата", "over": "Переплата", "matched": "Совпадает",
+	}
+	return writeCSV(w, rows, header, statuses)
+}
+
+func writeCSV(w io.Writer, rows []Row, header []string, statuses map[string]string) error {
 	out := csv.NewWriter(w)
-	if err := out.Write([]string{"payment", "currency", "status", "expected", "actual", "delta", "lines"}); err != nil {
+	if err := out.Write(header); err != nil {
 		return err
 	}
 	for _, row := range rows {
+		status := row.Status
+		if label, ok := statuses[status]; ok {
+			status = label
+		}
 		if err := out.Write([]string{
-			csvText(row.Payment), csvText(row.Currency), csvText(row.Status),
+			csvText(row.Payment), csvText(row.Currency), csvText(status),
 			strconv.FormatInt(row.Expected, 10), strconv.FormatInt(row.Actual, 10),
 			strconv.FormatInt(row.Delta, 10), csvText(strings.Join(row.Lines, "|")),
 		}); err != nil {
